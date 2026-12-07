@@ -39,7 +39,9 @@ export default function AdminApp(props: Props) {
   const [tab, setTab] = useState<Tab>('dashboard');
   const [bellOpen, setBellOpen] = useState(false);
   const [toastKey, setToastKey] = useState('');
-  const pending = sales.filter((s) => s.status === 'aguardando');
+  // Pedido novo para o dono preparar: retirada ainda não marcada como pronta/retirada
+  // (dinheiro chega como 'confirmado' e Pix/cartão como 'aguardando' — os dois avisam)
+  const pending = sales.filter((s) => s.channel !== 'balcao' && (s.status === 'aguardando' || s.status === 'confirmado'));
   const pendingKey = pending.map((s) => s.id).join(',');
   const showToast = pending.length > 0 && toastKey !== pendingKey;
   const latestPending = pending[pending.length - 1];

@@ -44,6 +44,12 @@ function App() {
         if (!remote.products.length) saveToSupabase({ users: remote.users, products: seedProductsFull(), sales: remote.sales, codes: remote.codes, settings: remote.settings ?? defaultSettings, cash: remote.cash ?? { date: todayKey(), open: false, openingBalance: 0, movements: [], closed: false } }).catch(() => {});
       })
       .catch(() => { remoteLoaded.current = true; });
+    // Reserva: verifica vendas novas a cada 10 segundos, caso o tempo real falhe
+    const poll = setInterval(() => {
+      fetchSales()
+        .then((remote) => setSales((prev) => (JSON.stringify(prev) === JSON.stringify(remote) ? prev : remote)))
+        .catch(() => {});
+    }, 10000);
     // Tempo real: pedido feito no celular aparece no notebook
     const channel = supabase
       .channel('conv_sales_rt')
@@ -51,7 +57,7 @@ function App() {
         fetchSales().then(setSales).catch(() => {});
       })
       .subscribe();
-    return () => { alive = false; supabase.removeChannel(channel); };
+    return () => { alive = false; clearInterval(poll); supabase.removeChannel(channel); };
   }, []);
 
   // Salva cada mudança na nuvem (com atraso) e mantém cópia local

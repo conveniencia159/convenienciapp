@@ -119,3 +119,15 @@ create policy "all anon" on conv_sales for all using (true) with check (true);
 create policy "all anon" on conv_codes for all using (true) with check (true);
 create policy "all anon" on conv_settings for all using (true) with check (true);
 create policy "all anon" on conv_cash for all using (true) with check (true);
+
+-- Permissões para a anon key (sem isso dá "permission denied")
+grant select, insert, update, delete on all tables in schema public to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
+-- Tempo real: sem isso o pedido feito no celular não aparece sozinho no notebook
+alter publication supabase_realtime add table conv_sales;
+alter publication supabase_realtime add table conv_users;
+alter publication supabase_realtime add table conv_products;
+alter publication supabase_realtime add table conv_codes;
+alter publication supabase_realtime add table conv_settings;
+alter publication supabase_realtime add table conv_cash;
