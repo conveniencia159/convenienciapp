@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ConveniênciaApp</string>
+    <string name="title_activity_main">ConveniênciaApp</string>
+    <string name="package_name">com.conveniencia.app</string>
+    <string name="custom_url_scheme">com.conveniencia.app</string>
+</resources>
