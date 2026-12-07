@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { supabase } from '@/lib/supabase';
+import { loadFromSupabase, saveToSupabase, fetchSales } from '@/lib/supabaseStore';
 import AuthScreen from '@/components/AuthScreen';
 import AdminApp from '@/components/AdminApp';
 import CustomerApp from '@/components/CustomerApp';
@@ -21,6 +23,47 @@ function App() {
     return c.date === todayKey() ? c : { date: todayKey(), open: false, openingBalance: 0, movements: [], closed: false };
   });
   const [session, setSession] = useState<UserAccount | null>(() => load('conv_session', null as UserAccount | null));
+  const [cloudOk, setCloudOk] = useState(false);
+  const remoteLoaded = useRef(false);
+
+  // Carrega do Supabase (nuvem) e sincroniza; se falhar, continua no local
+  useEffect(() => {
+    let alive = true;
+    loadFromSupabase()
+      .then((remote) => {
+        if (!alive) return;
+        if (remote.users.length) setUsers(remote.users);
+        if (remote.products.length) setProducts(remote.products);
+        if (remote.sales.length) setSales(remote.sales);
+        if (remote.codes.length) setCodes(remote.codes);
+        if (remote.settings) setSettings(remote.settings);
+        if (remote.cash && remote.cash.date === todayKey()) setCash(remote.cash);
+        remoteLoaded.current = true;
+        setCloudOk(true);
+        // Se a nuvem estava vazia, envia os dados locais (produtos iniciais)
+        if (!remote.products.length) saveToSupabase({ users: remote.users, products: seedProductsFull(), sales: remote.sales, codes: remote.codes, settings: remote.settings ?? defaultSettings, cash: remote.cash ?? { date: todayKey(), open: false, openingBalance: 0, movements: [], closed: false } }).catch(() => {});
+      })
+      .catch(() => { remoteLoaded.current = true; });
+    // Tempo real: pedido feito no celular aparece no notebook
+    const channel = supabase
+      .channel('conv_sales_rt')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'conv_sales' }, () => {
+        fetchSales().then(setSales).catch(() => {});
+      })
+      .subscribe();
+    return () => { alive = false; supabase.removeChannel(channel); };
+  }, []);
+
+  // Salva cada mudança na nuvem (com atraso) e mantém cópia local
+  useEffect(() => {
+    if (!remoteLoaded.current) return;
+    const timer = setTimeout(() => {
+      saveToSupabase({ users, products, sales, codes, settings, cash })
+        .then(() => setCloudOk(true))
+        .catch(() => setCloudOk(false));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [users, products, sales, codes, settings, cash]);
 
   useEffect(() => save('conv_users', users), [users]);
   useEffect(() => save('conv_products', products), [products]);
@@ -74,6 +117,7 @@ function App() {
         onCashChange={setCash}
         onSettingsChange={setSettings}
         onSaleUpdate={handleSaleUpdate}
+        cloudOk={cloudOk}
         onLogout={logout}
       />
     );

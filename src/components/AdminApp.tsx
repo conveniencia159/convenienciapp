@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutDashboard, ScanBarcode, Package, Receipt, Wallet, Users, Settings as SettingsIcon,
-  LogOut, Plus, Minus, X, Search, Camera, Trash2, Pencil, Copy, Check, AlertTriangle,
+  LogOut, Plus, Minus, X, Search, Camera, Trash2, Pencil, Copy, Check, AlertTriangle, Bell,
   Banknote, CreditCard, QrCode, TrendingUp, ShoppingBag, Eye, EyeOff, Save, RotateCcw,
 } from 'lucide-react';
 import {
@@ -26,6 +26,7 @@ type Props = {
   onCashChange: (c: CashDay) => void;
   onSettingsChange: (s: Settings) => void;
   onSaleUpdate: (s: Sale) => void;
+  cloudOk?: boolean;
   onLogout: () => void;
 };
 
@@ -36,6 +37,12 @@ const payLabel: Record<PaymentMethod, string> = { dinheiro: 'Dinheiro', cartao: 
 export default function AdminApp(props: Props) {
   const { user, products, sales, users, codes, cash, settings } = props;
   const [tab, setTab] = useState<Tab>('dashboard');
+  const [bellOpen, setBellOpen] = useState(false);
+  const [toastKey, setToastKey] = useState('');
+  const pending = sales.filter((s) => s.status === 'aguardando');
+  const pendingKey = pending.map((s) => s.id).join(',');
+  const showToast = pending.length > 0 && toastKey !== pendingKey;
+  const latestPending = pending[pending.length - 1];
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'dashboard', label: 'Visão geral', icon: <LayoutDashboard className="h-5 w-5" /> },
@@ -59,7 +66,12 @@ export default function AdminApp(props: Props) {
               <p className="text-xs text-neutral-400">Tela cheia para computador / notebook — {user.name}</p>
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
+            <button onClick={() => setTab('vendas')} aria-label="Pedidos aguardando" className="relative flex h-10 w-10 items-center justify-center rounded-full bg-white/10 hover:bg-white/20">
+              <Bell className="h-5 w-5" />
+              {pending.length > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-black">{pending.length}</span>}
+            </button>
+            <span className="hidden text-[11px] font-semibold text-blue-200 lg:inline">{props.cloudOk ? 'Nuvem conectada' : 'Só neste aparelho'}</span>
             <button onClick={() => setTab('dashboard')} className="rounded-full bg-white/10 px-4 py-2.5 text-xs font-bold hover:bg-white/20">← Voltar ao painel</button>
             <span className="hidden shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-bold text-blue-100 sm:inline">By Fabiano Aquino</span>
             <button onClick={props.onLogout} className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2.5 text-xs font-bold hover:bg-white/20"><LogOut className="h-4 w-4" /> Sair</button>
@@ -84,6 +96,25 @@ export default function AdminApp(props: Props) {
             </div>
           </div>
           <span className="hidden shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-bold text-blue-100 sm:inline">By Fabiano Aquino</span>
+          <div className="relative">
+            <button onClick={() => setBellOpen((v) => !v)} aria-label="Pedidos aguardando confirmação" className="relative flex h-10 w-10 items-center justify-center rounded-full bg-white/10 hover:bg-white/20">
+              <Bell className="h-5 w-5" />
+              {pending.length > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-black">{pending.length}</span>}
+            </button>
+            {bellOpen && (
+              <div className="absolute right-0 top-12 z-50 w-80 rounded-2xl bg-white p-4 text-neutral-900 shadow-2xl">
+                <p className="font-black">Pedidos aguardando ({pending.length})</p>
+                {pending.length === 0 ? <p className="mt-2 text-sm text-neutral-500">Nenhum pedido aguardando confirmação.</p> : pending.slice().reverse().map((s) => (
+                  <button key={s.id} onClick={() => { setBellOpen(false); setTab('vendas'); }} className="mt-2 w-full rounded-xl border border-neutral-100 p-3 text-left hover:bg-blue-50">
+                    <b className="block text-sm">{s.userName || 'Cliente'} · {brl(s.total)}</b>
+                    <span className="text-xs text-neutral-500">{s.items.map((i) => `${i.qty}x ${i.name}`).join(' · ')}{s.readyAt ? ` · Pronto às ${new Date(s.readyAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
+                  </button>
+                ))}
+                <button onClick={() => { setBellOpen(false); setTab('vendas'); }} className="mt-3 w-full rounded-xl bg-blue-700 py-2.5 text-xs font-bold text-white">Ver todos em Vendas</button>
+              </div>
+            )}
+          </div>
+          <span className="hidden shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-bold text-blue-100 sm:inline">By Fabiano Aquino</span>
           <button onClick={props.onLogout} className="flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-2 text-xs font-bold hover:bg-white/20"><LogOut className="h-4 w-4" /> Sair</button>
         </div>
         <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -104,6 +135,19 @@ export default function AdminApp(props: Props) {
         {tab === 'ajustes' && <SettingsPanel {...props} />}
         {tab === 'qrcode' && <QrCodePanel {...props} />}
       </main>
+
+      {showToast && latestPending && (
+        <div className="fixed bottom-5 right-5 z-50 w-[calc(100%-2.5rem)] max-w-sm rounded-3xl bg-white p-5 text-neutral-900 shadow-2xl ring-2 ring-amber-400">
+          <div className="flex items-start justify-between gap-2">
+            <p className="flex items-center gap-2 font-black"><Bell className="h-5 w-5 text-amber-500" /> Novo pedido para retirada!</p>
+            <button onClick={() => setToastKey(pendingKey)} aria-label="Fechar aviso" className="rounded-full p-1 hover:bg-neutral-100"><X className="h-4 w-4" /></button>
+          </div>
+          <p className="mt-2 text-sm"><b>{latestPending.userName || 'Cliente'}</b> · {brl(latestPending.total)} · {payLabel[latestPending.payment]}</p>
+          <p className="text-xs text-neutral-500">{latestPending.items.map((i) => `${i.qty}x ${i.name}`).join(' · ')}{latestPending.readyAt ? ` · Pronto às ${new Date(latestPending.readyAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
+          <p className="mt-1 text-xs font-semibold text-amber-700">{pending.length} pedido(s) aguardando confirmação{latestPending.proofImage ? ' · comprovante enviado' : ''}.</p>
+          <button onClick={() => { setToastKey(pendingKey); setTab('vendas'); }} className="mt-3 w-full rounded-2xl bg-blue-700 py-3 text-sm font-bold text-white">Ver pedido</button>
+        </div>
+      )}
     </div>
   );
 }
