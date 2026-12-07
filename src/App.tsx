@@ -25,6 +25,7 @@ function App() {
   const [session, setSession] = useState<UserAccount | null>(() => load('conv_session', null as UserAccount | null));
   const [cloudOk, setCloudOk] = useState(false);
   const remoteLoaded = useRef(false);
+  const lastLocalWrite = useRef(0);
 
   // Carrega do Supabase (nuvem) e sincroniza; se falhar, continua no local
   useEffect(() => {
@@ -46,6 +47,7 @@ function App() {
       .catch(() => { remoteLoaded.current = true; });
     // Reserva: verifica vendas novas a cada 10 segundos, caso o tempo real falhe
     const poll = setInterval(() => {
+      if (Date.now() - lastLocalWrite.current < 5000) return;
       fetchSales()
         .then((remote) => setSales((prev) => (JSON.stringify(prev) === JSON.stringify(remote) ? prev : remote)))
         .catch(() => {});
@@ -64,6 +66,7 @@ function App() {
   useEffect(() => {
     if (!remoteLoaded.current) return;
     const timer = setTimeout(() => {
+      lastLocalWrite.current = Date.now();
       saveToSupabase({ users, products, sales, codes, settings, cash })
         .then(() => setCloudOk(true))
         .catch(() => setCloudOk(false));
@@ -89,7 +92,15 @@ function App() {
     setSales((prev) => [...prev, sale]);
     setProducts(newProducts);
   };
-  const handleSaleUpdate = (sale: Sale) => setSales((prev) => prev.map((s) => (s.id === sale.id ? sale : s)));
+  const handleSaleUpdate = (sale: Sale) => {
+    lastLocalWrite.current = Date.now();
+    setSales((prev) => {
+      const next = prev.map((s) => (s.id === sale.id ? sale : s));
+      // Salva na hora no Supabase, sem esperar o atraso — é o dono marcando pronto/retirado
+      saveToSupabase({ users, products, sales: next, codes, settings, cash }).catch(() => {});
+      return next;
+    });
+  };
 
   const logout = () => setSession(null);
 

@@ -34,6 +34,7 @@ export default function CustomerApp({ user, products, sales, settings, onOrder, 
   const [copied, setCopied] = useState(false);
   const [lastSale, setLastSale] = useState<Sale | null>(null);
   const [proofSent, setProofSent] = useState(false);
+  const [repeatNote, setRepeatNote] = useState('');
 
   const visibleCats = categories.filter((c) => perm.categories.length === 0 || c.id === 'todos' || perm.categories.includes(c.id));
   const activeProducts = products.filter((p) => p.active && p.stock > 0);
@@ -64,6 +65,20 @@ export default function CustomerApp({ user, products, sales, settings, onOrder, 
     });
   };
   const removeFromCart = (id: number) => setCart((prev) => prev.map((i) => (i.product.id === id ? { ...i, qty: i.qty - 1 } : i)).filter((i) => i.qty > 0));
+  const buyAgain = (sale: Sale) => {
+    if (!perm.canOrder) return;
+    const missing: string[] = [];
+    const items: CartItem[] = [];
+    sale.items.forEach((it) => {
+      const product = products.find((pr) => pr.id === it.productId);
+      if (!product || !product.active || product.stock <= 0) { missing.push(it.name); return; }
+      items.push({ product, qty: Math.min(it.qty, product.stock) });
+    });
+    setCart(items);
+    setRepeatNote(missing.length ? `Não foi possível repetir: ${missing.join(', ')} (sem estoque no momento).` : '');
+    setHistoryOpen(false);
+    setCartOpen(true);
+  };
 
   const confirmOrder = () => {
     const sale: Sale = {
@@ -287,6 +302,7 @@ export default function CustomerApp({ user, products, sales, settings, onOrder, 
             ) : (
               <>
                 <h2 className="text-lg font-bold">Revisar pedido</h2>
+                {repeatNote && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">{repeatNote}</p>}
                 <p className="mt-1 text-sm text-neutral-500">{brl(total)} · retirar no local · {`Retirar em até ${settings.pickupMinutes} minutos`}</p>
                 <p className="mt-1 text-sm font-bold text-blue-700">Pronto para retirar às {new Date(Date.now() + settings.pickupMinutes * 60000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
                 <p className="mt-1 text-xs text-neutral-500">Retirar em: {settings.storeName}</p>
@@ -320,9 +336,18 @@ export default function CustomerApp({ user, products, sales, settings, onOrder, 
                 <div key={s.id} className="rounded-2xl border border-neutral-100 p-3">
                   <div className="flex justify-between gap-2 text-sm"><b>{new Date(s.date).toLocaleString('pt-BR')}</b><b className="shrink-0 text-blue-700">{brl(s.total)}</b></div>
                   <p className="mt-1 text-xs text-neutral-500">{s.items.map((i) => `${i.qty}x ${i.name}`).join(' · ')}</p>
+                  {s.status === 'pronto' && (
+                    <p className="mt-2 rounded-2xl bg-emerald-600 px-4 py-3 text-center text-base font-black text-white">Pode retirar! Seu pedido está pronto.</p>
+                  )}
+                  {s.status === 'retirado' && (
+                    <p className="mt-2 rounded-2xl bg-neutral-100 px-4 py-3 text-center text-sm font-bold text-neutral-600">Pedido retirado. Obrigado!</p>
+                  )}
                   <p className="mt-1"><span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${s.status === 'aguardando' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{label}</span></p>
                   {s.readyAt && <p className="mt-1 text-xs font-semibold text-blue-700">Pronto para retirar às {new Date(s.readyAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>}
                   {s.proofImage && <img src={s.proofImage} alt="Comprovante" className="mt-2 max-h-32 rounded-xl object-contain" />}
+                  {perm.canOrder && (
+                    <button onClick={() => buyAgain(s)} className="mt-2 w-full rounded-xl bg-blue-700 py-2.5 text-xs font-bold text-white hover:bg-blue-800">Comprar novamente</button>
+                  )}
                   {s.status === 'aguardando' && s.payment !== 'dinheiro' && !s.proofImage && (
                     <label className="mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-neutral-900 px-4 py-2.5 text-xs font-bold text-white">Enviar comprovante<input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => onSaleUpdate({ ...s, proofImage: String(r.result) }); r.readAsDataURL(f); }} /></label>
                   )}
